@@ -118,6 +118,7 @@ jobs:
       - name: Checkout do código
         uses: actions/checkout@v4
 
+      
       - name: Deploy via SSH na Instância EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -125,18 +126,32 @@ jobs:
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            set -e
+
+            # Garante que o Docker esteja iniciado
+            sudo systemctl enable --now docker
+
+            # Verifica o funcionamento do Docker
+            sudo docker info
+
+            # Clona o repositório caso ainda não exista
             if [ ! -d ~/mlops-legal-assistant ]; then
               git clone https://github.com/${{ github.repository }}.git ~/mlops-legal-assistant
             fi
+
             cd ~/mlops-legal-assistant
-            
-            # Força a sincronização limpa com o repositório remoto
+
+            # Sincroniza com a branch principal
             git fetch origin main
             git reset --hard origin/main
-            
-            # Garante a recriação das variáveis no .env
+
+            # Recria as variáveis de ambiente
             echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}" > .env
             echo "HF_TOKEN=${{ secrets.HUGGINGFACEHUB_API_TOKEN }}" >> .env
+            echo "API_KEY=${{ secrets.API_KEY }}" >> .env
 
             # Recompila e reinicia os serviços
-            docker compose up -d --build 
+            sudo docker compose up -d --build
+
+            # Verifica os containers
+            sudo docker compose ps
