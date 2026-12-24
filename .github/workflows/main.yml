@@ -43,7 +43,7 @@ jobs:
         with:
           args: >
             -Dsonar.organization=costacarv
-            -Dsonar.projectKey=costacarv_traffic_assistant
+            -Dsonar.projectKey=traffic_assistant
 
   dast-scan:
     needs: build-and-test
@@ -139,4 +139,4 @@ jobs:
             echo "HF_TOKEN=${{ secrets.HUGGINGFACEHUB_API_TOKEN }}" >> .env
 
             # Recompila e reinicia os serviços
-            docker compose up -d --build
+            docker compose up -d --build 
