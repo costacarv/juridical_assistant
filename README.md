@@ -1,52 +1,49 @@
+# MLOps: Legal Assistant with RAG and Monitoring (SRE)
 
-# MLOps: Assistente Jurídico com RAG e Monitoramento (SRE)
+This project demonstrates the complete lifecycle of an AI application based on LLMs, combining concepts from **AI Engineering, DevOps, and Site Reliability Engineering (SRE)**.
 
-Este projeto demonstra o ciclo de vida completo de uma aplicação de Inteligência Artificial baseada em LLMs, unindo conceitos de **Engenharia de IA, DevOps e Site Reliability Engineering (SRE)**. 
-
-O sistema é um Assistente Jurídico (baseado em arquitetura RAG) desenhado para estar sempre disponível, ser facilmente implantado e totalmente monitorado.
-
----
-
-## 🏛️ Arquitetura do Projeto
-
-O ecossistema é dividido em 3 pilares principais:
-
-### 1. O Core (Inteligência Artificial & Dados)
-*   **Aplicação:** API desenvolvida em `FastAPI` (Python).
-*   **Pipeline de IA:** Integração com `LangChain` para orquestração de LLMs e construção da arquitetura **RAG** (Retrieval-Augmented Generation).
-*   **Caso de Uso:** O assistente recebe perguntas jurídicas, busca contexto em uma base de dados vetorizada (ex: leis, jurisprudências) e gera respostas precisas, mitigando alucinações.
-
-### 2. A Esteira (Engenharia DevOps & CI/CD)
-*   **Conteinerização:** A aplicação inteira roda em `Docker`, garantindo que o ambiente de desenvolvimento seja idêntico ao de produção.
-*   **CI/CD:** Pipeline estruturado no `GitHub Actions`. Cada novo *commit* na *branch main* aciona rotinas de testes automatizados e o *build* da imagem Docker da API.
-*   **Infraestrutura:** Preparado para orquestração em nuvem (ex: deploy em instâncias AWS EC2 ou cluster Kubernetes).
-
-### 3. A Observabilidade (Site Reliability Engineering - SRE)
-*   **Métricas (Prometheus):** A API exporta métricas em tempo real sobre a saúde do sistema de IA, como contagem total de requisições (`legal_queries_total`) e latência do LLM/RAG (`legal_query_latency_seconds`).
-*   **Dashboards (Grafana):** Painel visual para monitoramento contínuo. Permite acompanhar se os tempos de resposta da IA estão dentro dos SLAs (Acordos de Nível de Serviço) esperados e detectar gargalos na integração com o banco vetorial ou API da OpenAI.
+The system is a Legal Assistant for traffic-related matters, based on the Brazilian Traffic Code (CTB), designed for high availability, ease of deployment, and comprehensive monitoring.
 
 ---
 
-## 🚀 Como Executar Localmente
+## 🏛️ Project Architecture
 
-Você pode rodar todo o ecossistema (API + Prometheus + Grafana) localmente usando o Docker Compose.
+The ecosystem is divided into three main pillars:
+
+### 1. The Core (Artificial Intelligence & Data)
+*   **Application:** An API developed using `FastAPI` (Python).
+*   **AI Pipeline:** Integration with `LangChain` for LLM orchestration and the implementation of a **RAG** ​​(Retrieval-Augmented Generation) architecture.
+*   **Use Case:** The assistant receives legal inquiries, retrieves relevant context from a vector database (e.g., laws, case law), and generates accurate responses, thereby mitigating hallucinations.
+
+### 2. The Pipeline (DevOps Engineering & CI/CD)
+*   **Containerization:** The entire application runs in `Docker`, ensuring that the development environment is identical to the production environment.
+*   **CI/CD:** A pipeline structured using `GitHub Actions`. Every new commit to the `main` branch triggers automated testing routines and the build process for the API's Docker image.
+*   **Infrastructure:** Prepared for cloud orchestration (e.g., deployment on AWS EC2 instances or a Kubernetes cluster). ### 3. Observability (Site Reliability Engineering - SRE)
+*   **Metrics (Prometheus):** The API exports real-time metrics on the health of the AI ​​system, such as the total request count (`legal_queries_total`) and LLM/RAG latency (`legal_query_latency_seconds`).
+*   **Dashboards (Grafana):** A visual dashboard for continuous monitoring. It allows you to track whether AI response times fall within expected SLAs (Service Level Agreements) and detect bottlenecks in the integration with the vector database or the OpenAI API.
+
+---
+
+## 🚀 How to Run Locally
+
+You can run the entire ecosystem (API + Prometheus + Grafana) locally using Docker Compose.
 
 ```bash
-# Clone o repositório
-git clone https://github.com/SEU-USUARIO/mlops-legal-assistant.git
+# Clone the repository
+git clone https://github.com/YOUR-USERNAME/mlops-legal-assistant.git
 cd mlops-legal-assistant
 
-# Suba os containers
+# Spin up the containers
 docker-compose up --build
 ```
 
-**Serviços Disponíveis:**
-*   API (FastAPI): `http://localhost:8000/docs` (Swagger UI para testar o assistente)
-*   Métricas expostas: `http://localhost:8000/metrics`
+**Available Services:**
+*   API (FastAPI): `http://localhost:8000/docs` (Swagger UI for testing the assistant)
+*   Exposed metrics: `http://localhost:8000/metrics`
 *   Prometheus: `http://localhost:9090`
 *   Grafana: `http://localhost:3000`
 
 ---
 
-## 🤝 Por que este projeto?
-Este repositório foi criado para demonstrar que o desenvolvimento de IA não termina quando o script funciona no Jupyter Notebook. Ele engloba a capacidade de colocar modelos de linguagem em produção de forma sustentável, automatizada (DevOps) e confiável (SRE).
+## 🤝 Why this project?
+This repository was created to demonstrate that AI development does not end when a script works in a Jupyter Notebook. It encompasses the ability to deploy language models into production in a sustainable, automated (DevOps), and reliable (SRE) manner.
