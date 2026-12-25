@@ -1,106 +1,204 @@
-# frontend/app.py
-import streamlit as st
-import requests
-import os
-import logging
 
-# Log para análise de SRE/DevOps no container
+import logging
+import os
+
+import requests
+import streamlit as st
+
+
+# Configure logging for SRE and DevOps monitoring.
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+# Configure the Streamlit page.
 st.set_page_config(
-    page_title="Assistente Jurídico CTB",
+    page_title="Brazilian Traffic Law Assistant",
     page_icon="⚖️",
-    layout="centered"
+    layout="centered",
 )
 
-st.title("⚖️ Assistente Jurídico - Código de Trânsito Brasileiro")
-st.subheader("Consultas inteligentes baseadas em RAG com monitoramento SRE")
+st.title("⚖️ Brazilian Traffic Law Assistant")
+st.subheader(
+    "Intelligent consultations based on RAG, "
+    "with SRE monitoring and observability."
+)
 
-API_URL = os.getenv("API_URL", "http://localhost:8000")
+
+# Load API configuration from environment variables.
+API_URL = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
 API_KEY = os.getenv("API_KEY", "")
 
+REQUEST_TIMEOUT = 60
+
+
+# Initialize the conversation history.
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# Exibe o histórico de mensagens
-for message in st.session_state.messages:
+
+def display_sources(sources):
+    """Display the legal document excerpts retrieved by the RAG engine."""
+
+    if not sources:
+        return
+
+    with st.expander("📚 View retrieved Brazilian Traffic Code excerpts"):
+        for index, document in enumerate(sources, 1):
+            metadata = document.get("metadata") or {}
+            page = metadata.get("page", "N/A")
+
+            st.write(f"**Excerpt {index} (Page {page}):**")
+            st.info(document.get("page_content", ""))
+
+
+def display_message(message):
+    """Render a conversation message and its associated source documents."""
+
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
-        if "sources" in message and message["sources"]:
-            with st.expander("📚 Ver trechos do CTB consultados no ChromaDB"):
-                for idx, doc in enumerate(message["sources"], 1):
-                    page = doc.get("metadata", {}).get("page", "N/A")
-                    st.write(f"**Trecho {idx} (Página {page}):**")
-                    st.info(doc.get("page_content", ""))
 
-# Entrada do usuário
-if prompt := st.chat_input("Pergunte algo sobre o Código de Trânsito..."):
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
+        if message.get("sources"):
+            display_sources(message["sources"])
+
+
+def send_question(question):
+    """Send a question to the FastAPI backend and process its response."""
+
+    if not API_KEY:
+        logger.error("The API_KEY environment variable is not configured.")
+
+        error_message = (
+            "The application is not properly configured. "
+            "Please contact the administrator."
+        )
+
+        st.error(f"⚠️ {error_message}")
+        return
 
     with st.chat_message("assistant"):
-        with st.spinner("Buscando na legislação e processando via Groq..."):
+        with st.spinner(
+            "Searching Brazilian traffic legislation and generating an answer..."
+        ):
             try:
                 response = requests.post(
                     f"{API_URL}/ask",
-                    json={"question": prompt},
+                    json={"question": question},
                     headers={"X-API-Key": API_KEY},
-                    timeout=30
+                    timeout=REQUEST_TIMEOUT,
                 )
 
                 if response.status_code == 200:
                     data = response.json()
 
-                    answer = data.get("answer", "Sem resposta da API.")
+                    answer = data.get(
+                        "answer",
+                        "The API returned no answer.",
+                    )
+
                     if isinstance(answer, dict):
                         answer = answer.get("answer", str(answer))
 
                     sources = data.get("source_documents", [])
 
                     st.markdown(answer)
-
-                    if sources:
-                        with st.expander("📚 Ver trechos do CTB consultados no ChromaDB"):
-                            for idx, doc in enumerate(sources, 1):
-                                page = doc.get("metadata", {}).get("page", "N/A")
-                                st.write(f"**Trecho {idx} (Página {page}):**")
-                                st.info(doc.get("page_content", ""))
+                    display_sources(sources)
 
                     st.session_state.messages.append({
                         "role": "assistant",
                         "content": answer,
-                        "sources": sources
+                        "sources": sources,
                     })
 
                 elif response.status_code == 400:
-                    guardrail_msg = response.json().get(
+                    guardrail_message = response.json().get(
                         "detail",
-                        "Por favor, reformule sua pergunta dentro do tema de trânsito."
+                        "Please submit a question related to Brazilian traffic legislation.",
                     )
-                    st.warning(f"⚖️ {guardrail_msg}")
+
+                    st.warning(f"⚖️ {guardrail_message}")
+
                     st.session_state.messages.append({
                         "role": "assistant",
-                        "content": f"⚖️ {guardrail_msg}"
+                        "content": f"⚖️ {guardrail_message}",
                     })
 
                 elif response.status_code in (401, 403):
-                    logger.critical("Falha de autenticação entre Frontend e API (X-API-Key inválida).")
-                    st.error("⚠️ Falha de autorização interna ao acessar o serviço. Contate o administrador.")
+                    logger.critical(
+                        "Frontend-to-API authentication failed. "
+                        "The X-API-Key may be invalid."
+                    )
+
+                    st.error(
+                        "⚠️ Authorization failed while accessing the service. "
+                        "Please contact the administrator."
+                    )
 
                 else:
-                    logger.error(f"Erro HTTP {response.status_code} na API: {response.text}")
-                    st.error("⚠️ Ocorreu uma falha temporária ao processar sua consulta. Por favor, tente novamente.")
+                    logger.error(
+                        "API request failed with HTTP %s: %s",
+                        response.status_code,
+                        response.text,
+                    )
 
-            except requests.exceptions.ConnectionError as e:
-                logger.error(f"Erro de Conexão com a API ({API_URL}): {e}")
-                st.error("⚠️ O serviço de inteligência está temporariamente indisponível ou inicializando. Tente novamente em instantes.")
+                    st.error(
+                        "⚠️ A temporary error occurred while processing "
+                        "your request. Please try again."
+                    )
 
-            except requests.exceptions.Timeout as e:
-                logger.warning(f"Timeout na requisição para a API: {e}")
-                st.error("⏱️ A consulta demorou mais do que o esperado. Por favor, tente refazer a pergunta.")
+            except requests.exceptions.ConnectionError:
+                logger.exception(
+                    "Unable to connect to the API at %s.",
+                    API_URL,
+                )
 
-            except requests.exceptions.RequestException as e:
-                logger.error(f"Erro na requisição HTTP: {e}")
-                st.error("⚠️ Não foi possível comunicar com o servidor no momento.")
+                st.error(
+                    "⚠️ The AI service is temporarily unavailable "
+                    "or still initializing. Please try again shortly."
+                )
+
+            except requests.exceptions.Timeout:
+                logger.warning(
+                    "The API request exceeded the %s-second timeout.",
+                    REQUEST_TIMEOUT,
+                )
+
+                st.error(
+                    "⏱️ Your request took longer than expected. "
+                    "Please try asking again."
+                )
+
+            except requests.exceptions.RequestException:
+                logger.exception("An HTTP request error occurred.")
+
+                st.error(
+                    "⚠️ Unable to communicate with the server at this time."
+                )
+
+            except ValueError:
+                logger.exception("The API returned an invalid JSON response.")
+
+                st.error(
+                    "⚠️ The server returned an invalid response. "
+                    "Please try again later."
+                )
+
+
+# Display the existing conversation history.
+for chat_message in st.session_state.messages:
+    display_message(chat_message)
+
+
+# Handle new user questions.
+if prompt := st.chat_input(
+    "Ask a question about the Brazilian Traffic Code..."
+):
+    st.session_state.messages.append({
+        "role": "user",
+        "content": prompt,
+    })
+
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    send_question(prompt)
