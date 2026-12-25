@@ -36,7 +36,21 @@ TRAFFIC_DOMAIN_KEYWORDS = {
     "acidente", "sinistro", "colisão", "colisao", "atropelamento", "socorro",
     "capacete", "cinto", "cadeirinha", "farol", "luz", "buzina", "pneu",
     "licenciamento", "ipva", "crlv", "crv", "dpvat", "categoria", "classificação",
-    "classificacao", "artigo", "art.", "lei 9.503", "9503"
+    "classificacao", "artigo", "art.", "lei 9.503", "9503","traffic", "CTB", "Brazilian Traffic Code", "vehicle", "vehicles",
+    "car", "motorcycle", "bike", "truck", "bus",
+    "bicycle", "cyclist", "pedestrian", "driver", "motorist", "driver's license",
+    "CNH" "National Driver's License", "license", "provisional license", "ACC" "Authorization to Drive Mopeds",
+    "fine", "traffic violation", "penalty", "points", "point system",
+    "suspension", "revocation", "appeal", "citation",
+    "roadway", "highway", "road", "avenue", "street", "intersection", "roundabout",
+    "traffic light", "sign", "signage", "lane/crosswalk",
+    "speed", "speed camera/radar", "overtaking", "parking", "stopping",
+    "alcohol", "breathalyzer", "sobriety test", "anti-drunk driving law",
+    "DETRAN", "CONTRAN", "DENATRAN", "SENATRAN", "PRF", "CET", "JARI",
+    "accident", "incident", "collision", "pedestrian-vehicle collision", "emergency assistance",
+    "helmet", "seat belt", "child safety seat", "headlight", "light", "horn", "tire",
+    "vehicle registration/licensing", "IPVA" "vehicle tax", "CRLV", "CRV", "DPVAT" "compulsory insurance", "category", "classification",
+    "article", "art.", "Law 9.503", "9503",
 }
 
 
