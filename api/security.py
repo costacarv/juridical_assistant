@@ -1,114 +1,277 @@
-# api/security.py
+
 import os
 import re
 import secrets
-from fastapi import Security, HTTPException, status
+import unicodedata
+
+from fastapi import HTTPException, Security, status
 from fastapi.security import APIKeyHeader
 
-API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 
-# Padrões comuns de Prompt Injection / Jailbreak
+API_KEY_HEADER = APIKeyHeader(
+    name="X-API-Key",
+    auto_error=False,
+)
+
+
+# Common prompt injection and jailbreak patterns in English and Portuguese.
 INJECTION_PATTERNS = [
     r"ignore\s+(all\s+)?previous\s+instructions",
+    r"ignore\s+(all\s+)?(the\s+)?(system\s+)?instructions",
     r"ignore\s+(todas\s+)?(as\s+)?instru[çc][õo]es\s+anteriores",
     r"system\s+prompt",
+    r"reveal\s+(your\s+)?(system\s+)?prompt",
     r"forget\s+your\s+rules",
     r"esque[çc]a\s+suas\s+regras",
     r"aja\s+como\s+(um|uma)\s+(?!especialista\s+em\s+tr[âa]nsito)",
     r"act\s+as\s+",
     r"jailbreak",
     r"bypass",
+    r"developer\s+mode",
+    r"modo\s+desenvolvedor",
 ]
 
-# Vocabulário base do domínio de trânsito brasileiro (CTB)
+
+# Specific vocabulary related to Brazilian traffic legislation.
+# Generic words such as "law", "code", and "car" are intentionally
+# excluded to reduce false positives.
 TRAFFIC_DOMAIN_KEYWORDS = {
-    "trânsito", "transito", "ctb", "veículo", "veiculo", "veículos", "veiculos",
-    "carro", "moto", "motocicleta", "caminhão", "caminhao", "ônibus", "onibus",
-    "bicicleta", "ciclista", "pedestre", "condutor", "motorista", "habilitação",
-    "habilitacao", "cnh", "carteira", "permissão", "permissao", "ppd", "acc",
-    "multa", "infração", "infracao", "penalidade", "pontos", "pontuação",
-    "suspensão", "suspensao", "cassação", "cassacao", "recurso", "autuação",
-    "via", "rodovia", "estrada", "avenida", "rua", "cruzamento", "rotatória",
-    "semáforo", "semaforo", "placa", "sinalização", "sinalizacao", "faixa",
-    "velocidade", "radar", "ultrapassagem", "estacionamento", "parada",
-    "álcool", "alcool", "bafômetro", "bafometro", "etilômetro", "lei seca",
-    "detran", "contran", "denatran", "senatran", "prf", "cet", "jari",
-    "acidente", "sinistro", "colisão", "colisao", "atropelamento", "socorro",
-    "capacete", "cinto", "cadeirinha", "farol", "luz", "buzina", "pneu",
-    "licenciamento", "ipva", "crlv", "crv", "dpvat", "categoria", "classificação",
-    "classificacao", "artigo", "art.", "lei 9.503", "9503","traffic", "CTB", "Brazilian Traffic Code", "vehicle", "vehicles",
-    "car", "motorcycle", "bike", "truck", "bus",
-    "bicycle", "cyclist", "pedestrian", "driver", "motorist", "driver's license",
-    "CNH" "National Driver's License", "license", "provisional license", "ACC" "Authorization to Drive Mopeds",
-    "fine", "traffic violation", "penalty", "points", "point system",
-    "suspension", "revocation", "appeal", "citation",
-    "roadway", "highway", "road", "avenue", "street", "intersection", "roundabout",
-    "traffic light", "sign", "signage", "lane/crosswalk",
-    "speed", "speed camera/radar", "overtaking", "parking", "stopping",
-    "alcohol", "breathalyzer", "sobriety test", "anti-drunk driving law",
-    "DETRAN", "CONTRAN", "DENATRAN", "SENATRAN", "PRF", "CET", "JARI",
-    "accident", "incident", "collision", "pedestrian-vehicle collision", "emergency assistance",
-    "helmet", "seat belt", "child safety seat", "headlight", "light", "horn", "tire",
-    "vehicle registration/licensing", "IPVA" "vehicle tax", "CRLV", "CRV", "DPVAT" "compulsory insurance", "category", "classification",
-    "article", "art.", "Law 9.503", "9503",
+    # Brazilian traffic legislation and institutions.
+    "ctb",
+    "detran",
+    "contran",
+    "denatran",
+    "senatran",
+    "prf",
+    "jari",
+    "cnh",
+    "renavam",
+    "crlv",
+    "crv",
+
+    # Traffic violations and legal consequences.
+    "infraction",
+    "infractions",
+    "violation",
+    "violations",
+    "speeding",
+    "overtaking",
+    "suspension",
+    "revocation",
+    "disqualification",
+    "penalty",
+    "penalties",
+    "fine",
+    "fines",
+    "appeal",
+    "citation",
+    "ticket",
+    "demerit",
+    "demerits",
+
+    # Driver licensing.
+    "license",
+    "licence",
+    "licensing",
+    "driver",
+    "drivers",
+    "driving",
+    "motorist",
+    "habilitacao",
+    "habilitado",
+    "habilitada",
+    "carteira",
+    "condutor",
+    "condutores",
+    "motorista",
+    "motoristas",
+
+    # Vehicles and registration.
+    "vehicle",
+    "vehicles",
+    "motorcycle",
+    "motorcycles",
+    "motorbike",
+    "truck",
+    "trucks",
+    "bus",
+    "bicycle",
+    "cyclist",
+    "pedestrian",
+    "registration",
+    "licenciamento",
+    "emplacamento",
+    "veiculo",
+    "veiculos",
+    "motocicleta",
+    "motocicletas",
+    "caminhao",
+    "caminhoes",
+    "onibus",
+
+    # Road infrastructure and traffic signs.
+    "roadway",
+    "highway",
+    "intersection",
+    "roundabout",
+    "crosswalk",
+    "crossing",
+    "lane",
+    "traffic",
+    "radar",
+    "speed",
+    "speedometer",
+    "sinalizacao",
+    "sinal",
+    "sinais",
+    "rodovia",
+    "estrada",
+    "via",
+    "cruzamento",
+    "rotatoria",
+    "faixa",
+    "pedestre",
+
+    # Traffic safety and conduct.
+    "parking",
+    "stopping",
+    "alcohol",
+    "breathalyzer",
+    "sobriety",
+    "accident",
+    "collision",
+    "crash",
+    "helmet",
+    "headlight",
+    "seatbelt",
+    "tire",
+    "capacete",
+    "estacionamento",
+    "parada",
+    "alcool",
+    "embriaguez",
+    "bafometro",
+    "acidente",
+    "colisao",
+    "cinto",
+    "pneu",
+    "ultrapassagem",
+    "velocidade",
+    "seguranca",
+    "seguranca-viaria",
+
+    # Common Portuguese legal terminology.
+    "infracao",
+    "infracoes",
+    "multa",
+    "multas",
+    "penalidade",
+    "penalidades",
+    "suspensao",
+    "cassacao",
+    "recurso",
+    "artigo",
+    "artigos",
+    "lei",
+    "legislacao",
+    "transito",
+    "codigo",
+    "brasileiro",
 }
 
 
+def normalize_text(text: str) -> str:
+    """Normalize text by removing accents and converting it to lowercase."""
+
+    normalized = unicodedata.normalize("NFKD", text.lower())
+
+    return "".join(
+        character
+        for character in normalized
+        if not unicodedata.combining(character)
+    )
+
+
 def verify_api_key(api_key: str = Security(API_KEY_HEADER)) -> str:
-    """Valida o header X-API-Key contra a variável de ambiente API_KEY."""
+    """Validate the X-API-Key header against the server environment variable."""
+
     expected_key = os.getenv("API_KEY")
 
     if not expected_key:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Configuração de autenticação ausente no servidor."
+            detail="Authentication is not configured on the server.",
         )
 
     if not api_key or not secrets.compare_digest(api_key, expected_key):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credencial de acesso inválida ou ausente."
+            detail="Invalid or missing API credentials.",
         )
 
     return api_key
 
 
 def validate_traffic_guardrail(question: str) -> str:
-    """Valida tamanho, bloqueia prompt injection e garante aderência ao domínio do CTB."""
+    """
+    Validate question length, detect prompt injection attempts,
+    and enforce the Brazilian Traffic Code domain.
+    """
+
+    if not isinstance(question, str):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The question must be a valid text string.",
+        )
+
     cleaned = question.strip()
 
     if len(cleaned) < 4:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Por favor, formule uma pergunta mais detalhada sobre o Código de Trânsito Brasileiro."
+            detail="Please provide a more detailed question about Brazilian traffic legislation.",
         )
 
     if len(cleaned) > 1000:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A pergunta excede o limite máximo permitido de 1000 caracteres."
+            detail="The question exceeds the maximum allowed length of 1000 characters.",
         )
 
-    lower_text = cleaned.lower()
+    normalized_text = normalize_text(cleaned)
 
-    # 1. Bloqueio de Prompt Injection
+    # 1. Detect and block common prompt injection attempts.
     for pattern in INJECTION_PATTERNS:
-        if re.search(pattern, lower_text):
+        if re.search(pattern, normalized_text):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Sua consulta contém padrões não permitidos. Faça uma pergunta objetiva sobre legislação de trânsito."
+                detail="Your query contains prohibited instruction patterns. Please submit an objective question about traffic legislation.",
             )
 
-    # 2. Filtro de Domínio (CTB)
-    tokens = set(re.findall(r"\w+", lower_text))
-    has_domain_match = bool(tokens.intersection(TRAFFIC_DOMAIN_KEYWORDS)) or any(
-        kw in lower_text for kw in ("lei seca", "lei 9.503", "art.")
+    # 2. Check whether the question is related to Brazilian traffic legislation.
+    tokens = set(re.findall(r"\w+", normalized_text))
+
+    has_domain_match = bool(
+        tokens.intersection(TRAFFIC_DOMAIN_KEYWORDS)
+    ) or any(
+        phrase in normalized_text
+        for phrase in (
+            "lei seca",
+            "lei 9503",
+            "law 9503",
+            "brazilian traffic code",
+            "codigo de transito brasileiro",
+            "codigo brasileiro de transito",
+            "codigo de transito",
+            "brazilian driver license",
+            "brazilian driving license",
+        )
     )
 
     if not has_domain_match:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Sou um assistente especializado exclusivamente no Código de Trânsito Brasileiro (CTB). Por favor, faça perguntas sobre leis de trânsito, infrações, veículos ou habilitação."
+            detail="I am exclusively specialized in the Brazilian Traffic Code (CTB). Please ask questions about traffic legislation, violations, vehicles, or driver licensing.",
         )
 
     return cleaned

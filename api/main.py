@@ -1,27 +1,28 @@
-# api/main.py
-import time
-import os
+
 import logging
-from fastapi import FastAPI, HTTPException, Depends, Request
-from pydantic import BaseModel
+import os
+import time
+
 import prometheus_client as prom
+from fastapi import Depends, FastAPI, HTTPException, Request
+from pydantic import BaseModel
 from prometheus_fastapi_instrumentator import Instrumentator
 
-# Obtém o caminho base do projeto
+from .rag_engine import LegalRAGEngine
+from .security import validate_traffic_guardrail, verify_api_key
+
+
+# Resolve the project root directory and the Brazilian Traffic Code PDF path.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PDF_PATH = os.path.join(BASE_DIR, "files", "ctb.pdf")
-
-# Importa a engine de RAG e o módulo de segurança/guardrails
-from .rag_engine import LegalRAGEngine
-from .security import verify_api_key, validate_traffic_guardrail
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Assistente Jurídico MLOps API")
+app = FastAPI(title="Legal Assistant MLOps API")
 
 
-# Middleware para adicionar cabeçalhos de segurança (resolve alertas do OWASP ZAP)
+# Add security headers to HTTP responses.
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -31,17 +32,26 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
-# Instancia o mecanismo de IA
+# Initialize the retrieval-augmented generation engine.
 rag = LegalRAGEngine(pdf_path=PDF_PATH)
 
-# Métricas customizadas do Prometheus
-REQUEST_COUNT = prom.Counter('legal_queries_total', 'Total de consultas jurídicas realizadas')
-LATENCY = prom.Histogram(
-    'legal_query_latency_seconds',
-    'Tempo de resposta da consulta RAG',
-    buckets=[0.5, 1.0, 2.5, 5.0, 10.0, 15.0, 30.0]
+
+# Define custom Prometheus metrics.
+REQUEST_COUNT = prom.Counter(
+    "legal_queries_total",
+    "Total number of legal queries processed",
 )
-ERROR_COUNT = prom.Counter('legal_query_errors_total', 'Total de erros em consultas')
+
+LATENCY = prom.Histogram(
+    "legal_query_latency_seconds",
+    "Response time for RAG queries",
+    buckets=[0.5, 1.0, 2.5, 5.0, 10.0, 15.0, 30.0],
+)
+
+ERROR_COUNT = prom.Counter(
+    "legal_query_errors_total",
+    "Total number of failed legal queries",
+)
 
 
 class QueryRequest(BaseModel):
@@ -50,58 +60,78 @@ class QueryRequest(BaseModel):
 
 @app.get("/health")
 def health_check():
+    """Return the API health status."""
     return {"status": "healthy"}
 
 
 @app.post("/ask", dependencies=[Depends(verify_api_key)])
 def ask_question(request: QueryRequest):
-    # Valida tamanho, bloqueia prompt injection e filtra domínio antes de gastar tokens
+    """Validate and process a legal question through the RAG pipeline."""
+
+    # Validate the question before consuming LLM tokens.
     validated_question = validate_traffic_guardrail(request.question)
 
     REQUEST_COUNT.inc()
     start_time = time.time()
 
     try:
-        # Executa a busca através do módulo RAG usando a pergunta validada
+        # Execute the RAG pipeline using the validated question.
         raw_result = rag.query(validated_question)
 
-        # Trata o retorno caso rag.query devolva um dicionário do LangChain
+        # Handle the possible response formats returned by LangChain.
         if isinstance(raw_result, dict):
-            answer_text = raw_result.get("answer") or raw_result.get("result") or str(raw_result)
-            sources = raw_result.get("context") or raw_result.get("source_documents") or []
+            answer_text = (
+                raw_result.get("answer")
+                or raw_result.get("result")
+                or str(raw_result)
+            )
+            sources = (
+                raw_result.get("context")
+                or raw_result.get("source_documents")
+                or []
+            )
         else:
             answer_text = str(raw_result)
             sources = []
 
-        # Formata os documentos do ChromaDB para JSON serializável
+        # Convert retrieved documents into JSON-serializable objects.
         formatted_sources = []
+
         for doc in sources:
             if hasattr(doc, "page_content"):
                 formatted_sources.append({
                     "page_content": doc.page_content,
-                    "metadata": getattr(doc, "metadata", {})
+                    "metadata": getattr(doc, "metadata", {}),
                 })
             elif isinstance(doc, dict):
                 formatted_sources.append(doc)
 
-        # Registra a latência para o Prometheus
+        # Record the query processing time.
         LATENCY.observe(time.time() - start_time)
 
         return {
             "query": validated_question,
             "answer": answer_text,
-            "source_documents": formatted_sources
+            "source_documents": formatted_sources,
         }
+
     except HTTPException:
         raise
-    except Exception as e:
+
+    except Exception as error:
         ERROR_COUNT.inc()
-        logger.error(f"Erro interno ao processar consulta RAG: {e}", exc_info=True)
+
+        logger.error(
+            "An internal error occurred while processing the RAG query: %s",
+            error,
+            exc_info=True,
+        )
+
         raise HTTPException(
             status_code=500,
-            detail="Erro interno ao consultar a base jurídica. Tente novamente."
+            detail="An internal error occurred while querying the legal knowledge base. Please try again.",
         )
 
 
-# Expõe as métricas padrão e customizadas na rota /metrics
+# Expose default and custom Prometheus metrics at the /metrics endpoint.
 Instrumentator().instrument(app).expose(app)
