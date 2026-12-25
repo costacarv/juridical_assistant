@@ -1,35 +1,79 @@
-from urllib import response
+
+import os
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from unittest.mock import patch
-from api.main import app
+
+
+# Configure test credentials before importing the application.
+os.environ["API_KEY"] = "test_key_for_ci"
+os.environ.setdefault("GROQ_API_KEY", "test_groq_key")
+
+# Mock the RAG engine before importing the application.
+# This prevents the actual embedding model from being loaded.
+with patch("api.rag_engine.LegalRAGEngine"):
+    from api.main import app
+
 
 client = TestClient(app)
 
+
 def test_health_check():
-    """Garante que a rota de health check responde 200 OK."""
+    """Ensure that the health check endpoint returns HTTP 200."""
+
     response = client.get("/health")
+
     assert response.status_code == 200
     assert response.json() == {"status": "healthy"}
 
+
 @patch("api.main.rag.query")
 def test_ask_question_mocked(mock_rag_query):
-    """Testa a rota /ask usando Mock para não gastar a API Key da Groq nos testes."""
-    mock_rag_query.return_value = "Resposta simulada para teste unitário."
+    """Test the /ask endpoint without making external Groq API calls."""
 
-    response = client.post("/ask", json={"question": "Qual a velocidade máxima nas vias urbanas?"}, headers = {"X-API-Key": "test_key_for_ci"})
-    
+    mock_rag_query.return_value = (
+        "Simulated answer for the unit test."
+    )
+
+    question = (
+        "What is the maximum speed limit on urban roads in Brazil?"
+    )
+
+    response = client.post(
+        "/ask",
+        json={"question": question},
+        headers={"X-API-Key": "test_key_for_ci"},
+    )
+
     assert response.status_code == 200
-    assert response.json()["query"] == "Qual a velocidade máxima nas vias urbanas?"
-    assert response.json()["answer"] == "Resposta simulada para teste unitário."
+    assert response.json()["query"] == question
+    assert (
+        response.json()["answer"]
+        == "Simulated answer for the unit test."
+    )
+
 
 @patch("api.main.rag.query")
 def test_ask_endpoint_failure(mock_rag_query):
-    """Garante que falhas internas na IA retornam HTTP 500 corretamente."""
-    mock_rag_query.side_effect = Exception("Erro na API da Groq")
+    """Ensure that internal RAG errors return HTTP 500."""
 
-    payload = {"question": "Pergunta sobre multa no CTB que vai falhar"}
-    response = client.post("/ask", json=payload, headers = {"X-API-Key": "test_key_for_ci"})
+    mock_rag_query.side_effect = Exception(
+        "Groq API failure"
+    )
+
+    payload = {
+        "question": (
+            "What are the penalties for traffic violations under the CTB?"
+        )
+    }
+
+    response = client.post(
+        "/ask",
+        json=payload,
+        headers={"X-API-Key": "test_key_for_ci"},
+    )
 
     assert response.status_code == 500
-    assert "Erro interno ao consultar a base jurídica" in response.json()["detail"]
+    assert (
+        "internal error" in response.json()["detail"].lower()
+    )
